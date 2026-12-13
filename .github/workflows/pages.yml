@@ -1,0 +1,34 @@
+name: Browser tests and screenshots
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript and test in Chrome
+        run: |
+          node --check js/app.js
+          node --check js/ui.js
+          npm install --no-save --ignore-scripts playwright-core@1.55.0
+          CAPTURE=1 CHROME=$(command -v google-chrome) node tests/browser.cjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: screenshots/
+          retention-days: 5
