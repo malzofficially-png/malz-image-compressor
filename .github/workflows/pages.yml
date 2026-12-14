@@ -1,4 +1,4 @@
-name: Browser tests and screenshots
+name: Browser tests and Pages
 on:
   push:
     branches: [main]
@@ -14,6 +14,7 @@ jobs:
     permissions:
       contents: read
     runs-on: ubuntu-latest
+    timeout-minutes: 6
     steps:
       - uses: actions/checkout@v4
         with:
@@ -32,3 +33,37 @@ jobs:
           name: previews
           path: screenshots/
           retention-days: 5
+      - name: Stage public demo
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        run: |
+          mkdir public
+          cp -r index.html css js assets screenshots public/
+      - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          path: public
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: publish
+      - name: Verify published demo and assets
+        env:
+          SITE: ${{ steps.publish.outputs.page_url }}
+        run: |
+          test -n "$SITE"
+          site="${SITE%/}"
+          curl -fsSL --retry 5 --retry-all-errors "$site/" -o /tmp/compressor-index.html
+          grep -F 'data-app="malz-image-compressor"' /tmp/compressor-index.html
+          for asset in css/style.css js/ui.js js/app.js assets/icon.svg assets/orbit.svg screenshots/desktop.png screenshots/mobile.png; do
+            curl -fsSL --retry 5 --retry-all-errors "$site/$asset" -o /dev/null
+          done
